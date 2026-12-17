@@ -1,5 +1,6 @@
 # Python virtual environment
 robot_env/
+venv/
 
 # Python cache
 __pycache__/
@@ -8,10 +9,10 @@ __pycache__/
 # Jupyter checkpoints
 .ipynb_checkpoints/
 
-# Secrets
+# Environment secrets
 .env
 
-# ROS 2 generated files
+# ROS generated files (future use)
 build/
 install/
 log/
