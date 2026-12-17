@@ -1,0 +1,667 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Robot Teleoperation</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            padding: 20px;
+            background: #111827;
+            color: white;
+            font-family: Arial, sans-serif;
+        }
+
+        h1 {
+            text-align: center;
+        }
+
+        .container {
+            max-width: 1100px;
+            margin: auto;
+        }
+
+        .video-container {
+            width: 100%;
+            background: black;
+            border-radius: 10px;
+            overflow: hidden;
+        }
+
+        #camera {
+            width: 100%;
+            display: block;
+        }
+
+        .panel {
+            background: #1f2937;
+            padding: 18px;
+            margin-top: 18px;
+            border-radius: 10px;
+        }
+
+        .status {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+
+        .status-item {
+            flex: 1;
+            min-width: 150px;
+            background: #374151;
+            padding: 12px;
+            border-radius: 8px;
+        }
+
+        .value {
+            font-weight: bold;
+        }
+
+        .good {
+            color: #4ade80;
+        }
+
+        .bad {
+            color: #f87171;
+        }
+
+        .warning {
+            color: #facc15;
+        }
+
+        .motor-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 10px;
+        }
+
+        .motor {
+            background: #374151;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+        }
+
+        .motor-speed {
+            font-size: 22px;
+            font-weight: bold;
+        }
+
+        button {
+            width: 100%;
+            padding: 15px;
+            margin-top: 15px;
+            background: #dc2626;
+            border: none;
+            color: white;
+            font-size: 18px;
+            font-weight: bold;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+
+        .instructions {
+            line-height: 1.8;
+            color: #d1d5db;
+        }
+
+        @media (max-width: 600px) {
+            .motor-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+    </style>
+</head>
+
+<body>
+<div class="container">
+
+    <h1>Robot Teleoperation Dashboard</h1>
+
+    <div class="panel">
+        <h2>RealSense D435 Camera</h2>
+        <div class="video-container">
+            <img id="camera" src="/video" alt="Camera stream">
+        </div>
+        <p id="cameraStatus" class="warning">Checking camera...</p>
+    </div>
+
+    <div class="panel">
+        <h2>Connection Status</h2>
+
+        <div class="status">
+            <div class="status-item">
+                Controller:
+                <span id="controllerStatus" class="value bad">Disconnected</span>
+            </div>
+
+            <div class="status-item">
+                ESP32:
+                <span id="espStatus" class="value warning">Checking...</span>
+            </div>
+
+            <div class="status-item">
+                Camera:
+                <span id="cameraConnection" class="value warning">Checking...</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="panel">
+        <h2>Motor Speeds</h2>
+
+        <div class="motor-grid">
+            <div class="motor">
+                <h3>Motor 1</h3>
+                <div id="m1" class="motor-speed">0%</div>
+            </div>
+
+            <div class="motor">
+                <h3>Motor 2</h3>
+                <div id="m2" class="motor-speed">0%</div>
+            </div>
+
+            <div class="motor">
+                <h3>Motor 3</h3>
+                <div id="m3" class="motor-speed">0%</div>
+            </div>
+
+            <div class="motor">
+                <h3>Motor 4</h3>
+                <div id="m4" class="motor-speed">0%</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="panel">
+        <h2>Controller Instructions</h2>
+
+        <div class="instructions">
+            <p><b>Left stick up/down:</b> Forward / Reverse</p>
+            <p><b>Right stick left/right:</b> Steering</p>
+            <p><b>L1:</b> Hold to enable movement (deadman switch)</p>
+            <p><b>Circle:</b> Emergency stop</p>
+            <p><b>Emergency stop reset:</b> Release L1, then press L1 again.</p>
+        </div>
+
+        <button id="stopButton">EMERGENCY STOP</button>
+
+        <p id="controlStatus" class="warning">
+            Waiting for controller...
+        </p>
+    </div>
+
+</div>
+
+<script>
+    // ==========================================
+    // CONFIGURATION
+    // ==========================================
+
+    const CONTROL_INTERVAL = 50;
+
+    const DEAD_ZONE = 0.08;
+
+    const MAX_SPEED = 100;
+
+    // PS5 standard Gamepad mapping:
+    // Axis 1 = Left stick vertical
+    // Axis 2 = Right stick horizontal
+    // Button 4 = L1
+    // Button 1 = Circle
+
+    const THROTTLE_AXIS = 1;
+    const STEERING_AXIS = 2;
+
+    const L1_BUTTON = 4;
+    const CIRCLE_BUTTON = 1;
+
+
+    // ==========================================
+    // VARIABLES
+    // ==========================================
+
+    let emergencyLatched = false;
+
+    let deadmanReleasedSinceStop = false;
+
+    let inFlight = false;
+
+    let stopSent = false;
+
+    let controllerAvailable = false;
+
+    let lastSent = [0, 0, 0, 0];
+
+
+    // ==========================================
+    // UTILITY FUNCTIONS
+    // ==========================================
+
+    function clamp(value, min, max) {
+        return Math.max(min, Math.min(max, value));
+    }
+
+    function applyDeadZone(value) {
+        if (Math.abs(value) < DEAD_ZONE) {
+            return 0;
+        }
+
+        return value;
+    }
+
+    function updateMotorDisplay(speeds) {
+        for (let i = 0; i < 4; i++) {
+            const element = document.getElementById("m" + (i + 1));
+
+            element.textContent = speeds[i] + "%";
+        }
+    }
+
+
+    // ==========================================
+    // SEND MOTOR COMMAND
+    // ==========================================
+
+    async function sendSpeeds(speeds) {
+
+        if (inFlight) {
+            return;
+        }
+
+        inFlight = true;
+
+        try {
+            const response = await fetch("/command", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    speeds: speeds
+                })
+            });
+
+            if (!response.ok) {
+                throw new Error("Motor command failed");
+            }
+
+            lastSent = [...speeds];
+
+            stopSent = false;
+
+            updateMotorDisplay(speeds);
+
+        } catch (error) {
+            console.error("Command error:", error);
+
+            document.getElementById("controlStatus").textContent =
+                "Motor communication error";
+
+            document.getElementById("controlStatus").className = "bad";
+
+            sendStop();
+
+        } finally {
+            inFlight = false;
+        }
+    }
+
+
+    // ==========================================
+    // STOP MOTORS
+    // ==========================================
+
+    async function sendStop() {
+
+        if (stopSent) {
+            return;
+        }
+
+        stopSent = true;
+
+        try {
+            await fetch("/stop", {
+                method: "POST"
+            });
+
+        } catch (error) {
+            console.error("Stop command error:", error);
+
+        }
+
+        lastSent = [0, 0, 0, 0];
+
+        updateMotorDisplay([0, 0, 0, 0]);
+    }
+
+
+    // ==========================================
+    // EMERGENCY STOP
+    // ==========================================
+
+    function emergencyStop() {
+
+        emergencyLatched = true;
+
+        deadmanReleasedSinceStop = false;
+
+        sendStop();
+
+        document.getElementById("controlStatus").textContent =
+            "EMERGENCY STOP ACTIVE";
+
+        document.getElementById("controlStatus").className = "bad";
+    }
+
+
+    // ==========================================
+    // GAMEPAD CONTROL LOOP
+    // ==========================================
+
+    async function controlLoop() {
+
+        const gamepads = navigator.getGamepads();
+
+        let gamepad = null;
+
+        for (const pad of gamepads) {
+            if (pad && pad.connected) {
+                gamepad = pad;
+                break;
+            }
+        }
+
+        // No controller connected
+        if (!gamepad) {
+
+            controllerAvailable = false;
+
+            document.getElementById("controllerStatus").textContent =
+                "Disconnected";
+
+            document.getElementById("controllerStatus").className = "value bad";
+
+            document.getElementById("controlStatus").textContent =
+                "Connect your PS5 controller";
+
+            document.getElementById("controlStatus").className = "warning";
+
+            sendStop();
+
+            return;
+        }
+
+        controllerAvailable = true;
+
+        document.getElementById("controllerStatus").textContent =
+            "Connected";
+
+        document.getElementById("controllerStatus").className = "value good";
+
+
+        // Read controller buttons
+        const l1 = gamepad.buttons[L1_BUTTON]?.pressed || false;
+
+        const circle = gamepad.buttons[CIRCLE_BUTTON]?.pressed || false;
+
+
+        // ======================================
+        // EMERGENCY STOP LATCH
+        // ======================================
+
+        if (circle) {
+
+            emergencyLatched = true;
+
+            deadmanReleasedSinceStop = false;
+        }
+
+
+        // Require L1 to be released after stopping
+        if (emergencyLatched && !l1) {
+
+            deadmanReleasedSinceStop = true;
+        }
+
+
+        // Reset only after L1 is released and pressed again
+        if (
+            emergencyLatched &&
+            l1 &&
+            deadmanReleasedSinceStop &&
+            !circle
+        ) {
+
+            emergencyLatched = false;
+
+            deadmanReleasedSinceStop = false;
+        }
+
+
+        // Emergency stop remains active
+        if (emergencyLatched) {
+
+            sendStop();
+
+            document.getElementById("controlStatus").textContent =
+                "EMERGENCY STOP ACTIVE - Release and press L1 to reset";
+
+            document.getElementById("controlStatus").className = "bad";
+
+            return;
+        }
+
+
+        // L1 must be held to enable movement
+        if (!l1) {
+
+            sendStop();
+
+            document.getElementById("controlStatus").textContent =
+                "Hold L1 to enable movement";
+
+            document.getElementById("controlStatus").className = "warning";
+
+            return;
+        }
+
+
+        // ======================================
+        // READ JOYSTICK
+        // ======================================
+
+        let throttle = -gamepad.axes[THROTTLE_AXIS];
+
+        let steering = gamepad.axes[STEERING_AXIS];
+
+        throttle = applyDeadZone(throttle);
+
+        steering = applyDeadZone(steering);
+
+
+        // ======================================
+        // DIFFERENTIAL DRIVE MIXING
+        // ======================================
+
+        let left = clamp(
+            (throttle + steering) * MAX_SPEED,
+            -MAX_SPEED,
+            MAX_SPEED
+        );
+
+        let right = clamp(
+            (throttle - steering) * MAX_SPEED,
+            -MAX_SPEED,
+            MAX_SPEED
+        );
+
+
+        // Motor arrangement:
+        // M1 and M3 = Left side
+        // M2 and M4 = Right side
+
+        const speeds = [
+            Math.round(left),
+            Math.round(right),
+            Math.round(left),
+            Math.round(right)
+        ];
+
+
+        document.getElementById("controlStatus").textContent =
+            "Robot movement enabled";
+
+        document.getElementById("controlStatus").className = "good";
+
+        await sendSpeeds(speeds);
+    }
+
+
+    // ==========================================
+    // CONTROLLER EVENTS
+    // ==========================================
+
+    window.addEventListener("gamepadconnected", function(event) {
+
+        console.log("Controller connected:", event.gamepad.id);
+
+        controllerAvailable = true;
+    });
+
+
+    window.addEventListener("gamepaddisconnected", function() {
+
+        console.log("Controller disconnected");
+
+        controllerAvailable = false;
+
+        sendStop();
+    });
+
+
+    // ==========================================
+    // MANUAL EMERGENCY STOP BUTTON
+    // ==========================================
+
+    document.getElementById("stopButton").addEventListener("click", function() {
+
+        emergencyStop();
+    });
+
+
+    // ==========================================
+    // TAB / WINDOW SAFETY
+    // ==========================================
+
+    window.addEventListener("blur", function() {
+
+        sendStop();
+    });
+
+
+    document.addEventListener("visibilitychange", function() {
+
+        if (document.hidden) {
+            sendStop();
+        }
+    });
+
+
+    window.addEventListener("beforeunload", function() {
+
+        navigator.sendBeacon("/stop", new Blob([], {
+            type: "text/plain"
+        }));
+    });
+
+
+    // ==========================================
+    // SERVER STATUS
+    // ==========================================
+
+    async function updateStatus() {
+
+        try {
+
+            const response = await fetch("/status", {
+                cache: "no-store"
+            });
+
+            const data = await response.json();
+
+
+            const espElement = document.getElementById("espStatus");
+
+            if (data.serial_connected) {
+
+                espElement.textContent = "Serial Open";
+
+                espElement.className = "value good";
+
+            } else {
+
+                espElement.textContent = "Disconnected";
+
+                espElement.className = "value bad";
+            }
+
+
+            const cameraElement = document.getElementById("cameraConnection");
+
+            if (data.camera_available) {
+
+                cameraElement.textContent = "Available";
+
+                cameraElement.className = "value good";
+
+                document.getElementById("cameraStatus").textContent =
+                    "RealSense camera available";
+
+                document.getElementById("cameraStatus").className = "good";
+
+            } else {
+
+                cameraElement.textContent = "Unavailable";
+
+                cameraElement.className = "value bad";
+
+                document.getElementById("cameraStatus").textContent =
+                    "RealSense camera unavailable";
+
+                document.getElementById("cameraStatus").className = "bad";
+            }
+
+        } catch (error) {
+
+            console.error("Status error:", error);
+
+            document.getElementById("espStatus").textContent =
+                "Server unavailable";
+
+            document.getElementById("espStatus").className = "value bad";
+        }
+    }
+
+
+    // ==========================================
+    // START CONTROL LOOP
+    // ==========================================
+
+    setInterval(controlLoop, CONTROL_INTERVAL);
+
+    setInterval(updateStatus, 1000);
+
+    updateStatus();
+
+</script>
+</body>
+</html>
