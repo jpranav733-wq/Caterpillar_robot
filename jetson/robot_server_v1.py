@@ -296,7 +296,7 @@ def generate_video():
 
 @app.route("/")
 def index():
-    return render_template("index.html")
+    return render_template("index_v1.html")
 
 
 @app.route("/video")
