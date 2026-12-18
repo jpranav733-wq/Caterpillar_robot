@@ -17,7 +17,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-constexpr uint32_t BAUD=115200, WATCHDOG_MS=300, CONTROL_MS=10, TELEMETRY_MS=1000;
+constexpr uint32_t BAUD=115200, WATCHDOG_MS=1500, CONTROL_MS=10, TELEMETRY_MS=1000;
 constexpr uint8_t N=4;
 const uint8_t PWM_PIN[N]={10,11,12,13}, DIR_PIN[N]={4,5,6,7};
 const bool INVERT[N]={false,false,false,false};
