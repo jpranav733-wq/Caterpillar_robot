@@ -2,7 +2,6 @@
 "use strict";
 
 const DRIVE_KEYS = new Set(["w", "a", "s", "d"]);
-
 const pressedKeys = new Set();
 
 let maxSpeed = 45;
@@ -17,10 +16,14 @@ const KEY_ELEMENTS = {
     d: document.getElementById("keyD")
 };
 
+// ---------------- SEQUENCE ----------------
+
 function nextSeq() {
     commandSeq += 1;
     return commandSeq;
 }
+
+// ---------------- DISPLAY ----------------
 
 function updateKeyVisuals() {
     for (const key of DRIVE_KEYS) {
@@ -49,8 +52,25 @@ function updateMotorDisplay(speeds) {
     });
 }
 
-function keyboardSpeeds() {
+function setControlMessage(title, message, bad = false) {
+    const element = document.getElementById("controlState");
 
+    const heading = document.createElement("strong");
+    heading.textContent = title;
+
+    const description = document.createElement("div");
+    description.textContent = message;
+
+    element.replaceChildren(heading, description);
+
+    element.style.borderColor = bad
+        ? "rgba(255,100,124,.45)"
+        : "rgba(148,163,184,.16)";
+}
+
+// ---------------- MOTOR MIXING ----------------
+
+function keyboardSpeeds() {
     const forward =
         (pressedKeys.has("w") ? 1 : 0) -
         (pressedKeys.has("s") ? 1 : 0);
@@ -74,8 +94,9 @@ function keyboardSpeeds() {
     return [left, right, left, right];
 }
 
-async function postJSON(url, body) {
+// ---------------- HTTP ----------------
 
+async function postJSON(url, body) {
     const response = await fetch(url, {
         method: "POST",
         cache: "no-store",
@@ -95,20 +116,9 @@ async function postJSON(url, body) {
     return data;
 }
 
-function setControlMessage(title, message, bad = false) {
-
-    const element = document.getElementById("controlState");
-
-    element.innerHTML =
-        `<strong>${title}</strong><br>${message}`;
-
-    element.style.borderColor = bad
-        ? "rgba(255,100,124,.45)"
-        : "rgba(148,163,184,.16)";
-}
+// ---------------- DRIVE ----------------
 
 function sendDrive() {
-
     if (estopLatched || pressedKeys.size === 0) {
         return;
     }
@@ -119,17 +129,25 @@ function sendDrive() {
     const speeds = keyboardSpeeds();
 
     postJSON("/command", {
-        speeds: speeds,
-        seq: seq
+        speeds,
+        seq
     })
     .then(() => {
+
+        // Ignore responses belonging to older commands.
+        if (seq !== commandSeq) return;
+
         updateMotorDisplay(speeds);
+
         setControlMessage(
             "DRIVE ENABLED",
             "Hold the keys to move. Release to stop."
         );
     })
     .catch(error => {
+
+        // Ignore errors from outdated requests.
+        if (seq !== commandSeq) return;
 
         if (error.message === "Older command ignored") {
             return;
@@ -150,8 +168,9 @@ function sendDrive() {
     });
 }
 
-function sendStop() {
+// ---------------- STOP ----------------
 
+function sendStop() {
     if (stopSent || estopLatched) {
         return;
     }
@@ -160,10 +179,10 @@ function sendStop() {
 
     const seq = nextSeq();
 
-    postJSON("/stop", {
-        seq: seq
-    })
+    postJSON("/stop", { seq })
     .then(() => {
+
+        if (seq !== commandSeq) return;
 
         updateMotorDisplay([0, 0, 0, 0]);
 
@@ -174,7 +193,12 @@ function sendStop() {
     })
     .catch(error => {
 
+        if (seq !== commandSeq) return;
+
         console.error("Stop error:", error);
+
+        // Allow heartbeat to retry the stop.
+        stopSent = false;
 
         setControlMessage(
             "STOP FAILED",
@@ -184,11 +208,10 @@ function sendStop() {
     });
 }
 
-function controlTick() {
+// ---------------- CONTROL LOOP ----------------
 
-    if (estopLatched) {
-        return;
-    }
+function controlTick() {
+    if (estopLatched) return;
 
     if (pressedKeys.size > 0) {
         sendDrive();
@@ -200,12 +223,9 @@ function controlTick() {
 // ---------------- KEYBOARD ----------------
 
 document.addEventListener("keydown", event => {
-
     const key = event.key.toLowerCase();
 
-    if (!DRIVE_KEYS.has(key)) {
-        return;
-    }
+    if (!DRIVE_KEYS.has(key)) return;
 
     if (
         event.target instanceof HTMLInputElement ||
@@ -216,40 +236,28 @@ document.addEventListener("keydown", event => {
 
     event.preventDefault();
 
-    if (estopLatched) {
-        return;
-    }
+    if (estopLatched) return;
 
     pressedKeys.add(key);
-
     updateKeyVisuals();
-
     controlTick();
 });
 
 document.addEventListener("keyup", event => {
-
     const key = event.key.toLowerCase();
 
-    if (!DRIVE_KEYS.has(key)) {
-        return;
-    }
+    if (!DRIVE_KEYS.has(key)) return;
 
     event.preventDefault();
 
     pressedKeys.delete(key);
-
     updateKeyVisuals();
-
     controlTick();
 });
 
 function releaseAllKeys() {
-
     pressedKeys.clear();
-
     updateKeyVisuals();
-
     sendStop();
 }
 
@@ -266,7 +274,6 @@ document.addEventListener("visibilitychange", () => {
 document.getElementById("speed").addEventListener(
     "input",
     event => {
-
         maxSpeed = Number(event.target.value);
 
         document.getElementById("speedValue").textContent =
@@ -283,11 +290,9 @@ document.getElementById("speed").addEventListener(
 document.getElementById("estopButton").addEventListener(
     "click",
     () => {
-
         estopLatched = true;
 
         pressedKeys.clear();
-
         updateKeyVisuals();
 
         stopSent = true;
@@ -303,6 +308,8 @@ document.getElementById("estopButton").addEventListener(
         postJSON("/estop", { seq })
         .then(() => {
 
+            if (seq !== commandSeq) return;
+
             updateMotorDisplay([0, 0, 0, 0]);
 
             setControlMessage(
@@ -312,6 +319,8 @@ document.getElementById("estopButton").addEventListener(
             );
         })
         .catch(error => {
+
+            if (seq !== commandSeq) return;
 
             setControlMessage(
                 "E-STOP FAILED",
@@ -327,15 +336,14 @@ document.getElementById("estopButton").addEventListener(
 document.getElementById("resetButton").addEventListener(
     "click",
     () => {
-
-        if (!estopLatched) {
-            return;
-        }
+        if (!estopLatched) return;
 
         const seq = nextSeq();
 
         postJSON("/reset-estop", { seq })
         .then(() => {
+
+            if (seq !== commandSeq) return;
 
             estopLatched = false;
             stopSent = true;
@@ -348,6 +356,8 @@ document.getElementById("resetButton").addEventListener(
             );
         })
         .catch(error => {
+
+            if (seq !== commandSeq) return;
 
             setControlMessage(
                 "RESET FAILED",
@@ -365,19 +375,15 @@ setInterval(controlTick, 100);
 // ---------------- CONNECTION STATUS ----------------
 
 function setStatus(id, text, state) {
-
     const element = document.getElementById(id);
 
     element.className = `status-value ${state}`;
 
-    element.querySelector("span:last-child").textContent =
-        text;
+    element.querySelector("span:last-child").textContent = text;
 }
 
 async function updateStatus() {
-
     try {
-
         const response = await fetch("/status", {
             cache: "no-store"
         });
@@ -412,12 +418,7 @@ async function updateStatus() {
         }
 
     } catch (error) {
-
-        setStatus(
-            "espState",
-            "Server offline",
-            "bad"
-        );
+        setStatus("espState", "Server offline", "bad");
 
         releaseAllKeys();
 
@@ -428,22 +429,18 @@ async function updateStatus() {
 // ---------------- CAMERA RECONNECT ----------------
 
 function retryCamera() {
-
     document.getElementById("videoBadge").textContent =
         "RECONNECTING";
 
     setTimeout(() => {
-
         document.getElementById("camera").src =
             `/video?retry=${Date.now()}`;
-
     }, 1800);
 }
 
 document.getElementById("camera").addEventListener(
     "load",
     () => {
-
         document.getElementById("videoBadge").textContent =
             "LIVE";
     }
@@ -457,7 +454,6 @@ document.getElementById("camera").addEventListener(
 // ---------------- PAGE CLOSE ----------------
 
 window.addEventListener("beforeunload", () => {
-
     const seq = nextSeq();
 
     navigator.sendBeacon(
@@ -468,6 +464,8 @@ window.addEventListener("beforeunload", () => {
         )
     );
 });
+
+// ---------------- START ----------------
 
 setInterval(updateStatus, 1000);
 
