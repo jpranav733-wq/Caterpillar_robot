@@ -1,0 +1,1392 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0b1220">
+<title>Caterpillar | Robot Control</title>
+
+<style>
+:root {
+    color-scheme: dark;
+    --bg: #080d18;
+    --panel: #111a2b;
+    --panel-2: #172338;
+    --line: rgba(148, 163, 184, .16);
+    --text: #edf4ff;
+    --muted: #91a2bb;
+    --cyan: #4dd8e8;
+    --green: #45d49a;
+    --yellow: #f6c85f;
+    --red: #ff647c;
+    --shadow: 0 18px 55px rgba(0,0,0,.25);
+}
+
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    min-height: 100vh;
+    color: var(--text);
+    background:
+        radial-gradient(circle at 12% 0%, rgba(30, 105, 145, .20), transparent 32rem),
+        radial-gradient(circle at 100% 20%, rgba(73, 64, 153, .15), transparent 28rem),
+        var(--bg);
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+button, input { font: inherit; }
+
+.shell {
+    width: min(1440px, calc(100% - 36px));
+    margin: 0 auto;
+    padding: 28px 0 42px;
+}
+
+header {
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:20px;
+    margin-bottom:24px;
+}
+
+.brand {
+    display:flex;
+    align-items:center;
+    gap:14px;
+}
+
+.logo {
+    display:grid;
+    place-items:center;
+    width:46px;
+    height:46px;
+    border-radius:14px;
+    color:#06131c;
+    font-weight:900;
+    letter-spacing:-2px;
+    background:linear-gradient(135deg, #66e4e9, #70a8ff);
+    box-shadow:0 8px 30px rgba(77,216,232,.22);
+}
+
+h1 {
+    margin:0;
+    font-size:clamp(1.35rem, 3vw, 1.9rem);
+    letter-spacing:-.04em;
+}
+
+.subhead {
+    color:var(--muted);
+    margin-top:4px;
+    font-size:.9rem;
+}
+
+.header-tag {
+    border:1px solid var(--line);
+    border-radius:999px;
+    padding:9px 13px;
+    color:var(--muted);
+    font-size:.78rem;
+    letter-spacing:.08em;
+    text-transform:uppercase;
+}
+
+.layout {
+    display:grid;
+    grid-template-columns:minmax(0, 1.65fr) minmax(300px, .85fr);
+    gap:18px;
+    align-items:start;
+}
+
+.panel {
+    background:linear-gradient(155deg, rgba(24,36,57,.96), rgba(14,23,39,.96));
+    border:1px solid var(--line);
+    border-radius:20px;
+    padding:20px;
+    box-shadow:var(--shadow);
+}
+
+.panel + .panel { margin-top:18px; }
+
+.panel-head {
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:12px;
+    margin-bottom:15px;
+}
+
+h2 {
+    margin:0;
+    font-size:1rem;
+    letter-spacing:-.02em;
+}
+
+.eyebrow {
+    color:var(--muted);
+    font-size:.72rem;
+    text-transform:uppercase;
+    letter-spacing:.12em;
+}
+
+.video-wrap {
+    position:relative;
+    overflow:hidden;
+    background:#03070d;
+    border:1px solid rgba(148,163,184,.17);
+    border-radius:14px;
+    min-height:220px;
+    aspect-ratio:4/3;
+    display:grid;
+    place-items:center;
+}
+
+#camera {
+    width:100%;
+    height:100%;
+    object-fit:contain;
+    display:block;
+}
+
+.video-overlay {
+    position:absolute;
+    left:12px;
+    top:12px;
+    display:flex;
+    align-items:center;
+    gap:8px;
+    padding:7px 10px;
+    border-radius:999px;
+    background:rgba(3,8,16,.72);
+    font-size:.75rem;
+    color:#d9e6f6;
+    backdrop-filter:blur(8px);
+}
+
+.live-dot {
+    width:7px;
+    height:7px;
+    border-radius:50%;
+    background:var(--green);
+    box-shadow:0 0 12px var(--green);
+}
+
+.camera-note {
+    color:var(--muted);
+    font-size:.82rem;
+    margin:12px 2px 0;
+}
+
+.status-grid {
+    display:grid;
+    grid-template-columns:repeat(3,1fr);
+    gap:10px;
+}
+
+.status-card {
+    background:rgba(5,12,23,.38);
+    border:1px solid var(--line);
+    border-radius:13px;
+    padding:13px;
+    min-width:0;
+}
+
+.status-label {
+    color:var(--muted);
+    font-size:.72rem;
+    text-transform:uppercase;
+    letter-spacing:.09em;
+}
+
+.status-value {
+    margin-top:7px;
+    display:flex;
+    align-items:center;
+    gap:8px;
+    font-weight:700;
+    font-size:.88rem;
+}
+
+.status-dot {
+    width:8px;
+    height:8px;
+    flex:none;
+    border-radius:50%;
+    background:var(--yellow);
+}
+
+.good { color:var(--green); }
+.good .status-dot { background:var(--green); }
+
+.bad { color:var(--red); }
+.bad .status-dot { background:var(--red); }
+
+.warn { color:var(--yellow); }
+.warn .status-dot { background:var(--yellow); }
+
+.motor-grid {
+    display:grid;
+    grid-template-columns:repeat(4,1fr);
+    gap:10px;
+}
+
+.motor-card {
+    background:rgba(5,12,23,.38);
+    border:1px solid var(--line);
+    border-radius:14px;
+    padding:14px;
+}
+
+.motor-top {
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    color:var(--muted);
+    font-size:.76rem;
+}
+
+.motor-value {
+    margin:10px 0 12px;
+    font-size:1.55rem;
+    font-weight:750;
+    letter-spacing:-.05em;
+    font-variant-numeric:tabular-nums;
+}
+
+.track {
+    height:6px;
+    border-radius:20px;
+    background:#26354b;
+    overflow:hidden;
+}
+
+.fill {
+    height:100%;
+    width:0%;
+    border-radius:20px;
+    background:var(--cyan);
+    transition:width .08s linear;
+}
+
+.motor-direction {
+    color:var(--muted);
+    font-size:.72rem;
+    margin-top:8px;
+}
+
+.control-panel {
+    position:sticky;
+    top:18px;
+}
+
+.control-intro {
+    color:var(--muted);
+    font-size:.85rem;
+    line-height:1.55;
+    margin:0 0 16px;
+}
+
+.keypad {
+    display:grid;
+    grid-template-columns:repeat(3,58px);
+    grid-template-rows:repeat(2,54px);
+    justify-content:center;
+    gap:8px;
+    margin:16px auto 18px;
+}
+
+.key {
+    display:grid;
+    place-items:center;
+    border-radius:12px;
+    border:1px solid rgba(148,163,184,.24);
+    background:#1b2a41;
+    color:#dceaff;
+    font-size:1.1rem;
+    font-weight:800;
+    box-shadow:inset 0 -3px 0 rgba(0,0,0,.18);
+}
+
+.key.active {
+    background:rgba(77,216,232,.22);
+    border-color:var(--cyan);
+    color:#8ff5ff;
+    transform:translateY(2px);
+    box-shadow:none;
+}
+
+.key.w { grid-column:2; grid-row:1; }
+.key.a { grid-column:1; grid-row:2; }
+.key.s { grid-column:2; grid-row:2; }
+.key.d { grid-column:3; grid-row:2; }
+
+.speed-row {
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    margin:17px 0 8px;
+    font-size:.85rem;
+}
+
+.speed-row strong {
+    color:var(--cyan);
+    font-variant-numeric:tabular-nums;
+}
+
+input[type=range] {
+    width:100%;
+    accent-color:var(--cyan);
+    cursor:pointer;
+}
+
+.hint {
+    color:var(--muted);
+    font-size:.76rem;
+    line-height:1.5;
+    margin:10px 0 0;
+}
+
+.control-state {
+    border:1px solid var(--line);
+    background:rgba(5,12,23,.42);
+    border-radius:12px;
+    padding:12px;
+    margin-top:16px;
+    font-size:.82rem;
+    color:var(--muted);
+    line-height:1.45;
+}
+
+.control-state strong { color:var(--text); }
+
+.actions {
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:10px;
+    margin-top:14px;
+}
+
+.btn {
+    border:0;
+    border-radius:12px;
+    padding:13px 12px;
+    font-weight:800;
+    cursor:pointer;
+    transition:filter .15s, transform .15s;
+}
+
+.btn:hover { filter:brightness(1.1); }
+.btn:active { transform:translateY(1px); }
+
+.btn-stop {
+    color:white;
+    background:linear-gradient(135deg,#e34d68,#b91f45);
+}
+
+.btn-reset {
+    color:#d9e8fa;
+    background:#263750;
+    border:1px solid rgba(148,163,184,.18);
+}
+
+.btn:disabled {
+    opacity:.45;
+    cursor:not-allowed;
+}
+
+.footer-note {
+    color:var(--muted);
+    font-size:.73rem;
+    line-height:1.5;
+    margin-top:15px;
+}
+
+@media (max-width: 900px) {
+    .layout { grid-template-columns:1fr; }
+    .control-panel { position:static; }
+}
+
+@media (max-width: 560px) {
+    .shell {
+        width:calc(100% - 22px);
+        padding-top:18px;
+    }
+
+    header { align-items:flex-start; }
+    .header-tag { display:none; }
+
+    .panel {
+        padding:15px;
+        border-radius:16px;
+    }
+
+    .status-grid { grid-template-columns:1fr; }
+    .motor-grid { grid-template-columns:repeat(2,1fr); }
+    .video-wrap { min-height:180px; }
+}
+</style>
+</head>
+
+<body>
+
+<div class="shell">
+
+    <header>
+        <div class="brand">
+            <div class="logo">CR</div>
+
+            <div>
+                <h1>Caterpillar Control</h1>
+                <div class="subhead">
+                    Live teleoperation · ESP32-S3 · RealSense D435
+                </div>
+            </div>
+        </div>
+
+        <div class="header-tag">Operator console / v2</div>
+    </header>
+
+    <main class="layout">
+
+        <section>
+
+            <!-- CAMERA -->
+
+            <div class="panel">
+
+                <div class="panel-head">
+                    <div>
+                        <div class="eyebrow">Vision system</div>
+                        <h2>Front camera</h2>
+                    </div>
+
+                    <div class="eyebrow">640 × 480 · MJPEG</div>
+                </div>
+
+                <div class="video-wrap">
+
+                    <img
+                        id="camera"
+                        src="/video"
+                        alt="RealSense D435 live stream"
+                    >
+
+                    <div class="video-overlay">
+                        <span class="live-dot"></span>
+                        <span id="videoBadge">CONNECTING</span>
+                    </div>
+
+                </div>
+
+                <p class="camera-note" id="cameraNote">
+                    Connecting to RealSense camera…
+                </p>
+
+            </div>
+
+            <!-- CONNECTION STATUS -->
+
+            <div class="panel">
+
+                <div class="panel-head">
+                    <div>
+                        <div class="eyebrow">System health</div>
+                        <h2>Connection status</h2>
+                    </div>
+                </div>
+
+                <div class="status-grid">
+
+                    <div class="status-card">
+                        <div class="status-label">Web controller</div>
+
+                        <div class="status-value good" id="webState">
+                            <span class="status-dot"></span>
+                            <span>Online</span>
+                        </div>
+                    </div>
+
+                    <div class="status-card">
+                        <div class="status-label">ESP32 serial</div>
+
+                        <div class="status-value warn" id="espState">
+                            <span class="status-dot"></span>
+                            <span>Checking</span>
+                        </div>
+                    </div>
+
+                    <div class="status-card">
+                        <div class="status-label">Camera</div>
+
+                        <div class="status-value warn" id="camState">
+                            <span class="status-dot"></span>
+                            <span>Checking</span>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+
+            <!-- DRIVE MOTOR TELEMETRY -->
+
+            <div class="panel">
+
+                <div class="panel-head">
+                    <div>
+                        <div class="eyebrow">Drive telemetry</div>
+                        <h2>Motor output</h2>
+                    </div>
+
+                    <div class="eyebrow">M1–M4 · %</div>
+                </div>
+
+                <div class="motor-grid">
+
+                    <div class="motor-card">
+                        <div class="motor-top">
+                            <span>MOTOR 01</span>
+                            <span>LEFT FRONT</span>
+                        </div>
+
+                        <div class="motor-value" id="m1">0%</div>
+                        <div class="track">
+                            <div class="fill" id="bar1"></div>
+                        </div>
+                        <div class="motor-direction" id="dir1">Stopped</div>
+                    </div>
+
+                    <div class="motor-card">
+                        <div class="motor-top">
+                            <span>MOTOR 02</span>
+                            <span>RIGHT FRONT</span>
+                        </div>
+
+                        <div class="motor-value" id="m2">0%</div>
+                        <div class="track">
+                            <div class="fill" id="bar2"></div>
+                        </div>
+                        <div class="motor-direction" id="dir2">Stopped</div>
+                    </div>
+
+                    <div class="motor-card">
+                        <div class="motor-top">
+                            <span>MOTOR 03</span>
+                            <span>LEFT REAR</span>
+                        </div>
+
+                        <div class="motor-value" id="m3">0%</div>
+                        <div class="track">
+                            <div class="fill" id="bar3"></div>
+                        </div>
+                        <div class="motor-direction" id="dir3">Stopped</div>
+                    </div>
+
+                    <div class="motor-card">
+                        <div class="motor-top">
+                            <span>MOTOR 04</span>
+                            <span>RIGHT REAR</span>
+                        </div>
+
+                        <div class="motor-value" id="m4">0%</div>
+                        <div class="track">
+                            <div class="fill" id="bar4"></div>
+                        </div>
+                        <div class="motor-direction" id="dir4">Stopped</div>
+                    </div>
+
+                </div>
+            </div>
+
+        </section>
+
+        <!-- CONTROL PANEL -->
+
+        <aside>
+
+            <div class="panel control-panel">
+
+                <div class="panel-head">
+                    <div>
+                        <div class="eyebrow">Manual operation</div>
+                        <h2>Keyboard drive</h2>
+                    </div>
+
+                    <div class="eyebrow">Hold to move</div>
+                </div>
+
+                <p class="control-intro">
+                    Use <strong>W A S D</strong> on your PC keyboard.
+                    The robot moves only while a drive key is held.
+                    Releasing all keys sends a stop command.
+                </p>
+
+                <div class="keypad" aria-label="WASD controls">
+
+                    <div class="key w" id="keyW">W</div>
+                    <div class="key a" id="keyA">A</div>
+                    <div class="key s" id="keyS">S</div>
+                    <div class="key d" id="keyD">D</div>
+
+                </div>
+
+                <div class="speed-row">
+                    <label for="speed">Maximum speed</label>
+                    <strong id="speedValue">45%</strong>
+                </div>
+
+                <input
+                    id="speed"
+                    type="range"
+                    min="10"
+                    max="100"
+                    value="45"
+                    step="5"
+                >
+
+                <p class="hint">
+                    W = forward · S = reverse · A = left · D = right.
+                    Q = conveyor (10 seconds).
+                    Z = Motor 6 (2 seconds at 25%).
+                    Diagonal input is automatically normalized.
+                </p>
+
+                <div class="control-state" id="controlState">
+                    <strong>STANDBY</strong><br>
+                    Hold W, A, S, or D to drive.
+                    Press Q for the conveyor or Z for Motor 6.
+                </div>
+
+                <div class="actions">
+
+                    <button class="btn btn-stop" id="estopButton">
+                        EMERGENCY STOP
+                    </button>
+
+                    <button class="btn btn-reset" id="resetButton">
+                        RESET E-STOP
+                    </button>
+
+                </div>
+
+                <p class="footer-note">
+                    The emergency stop latches in the ESP32 firmware.
+                    Resetting it does not move the robot; press a drive key
+                    again. A physical power-cutoff E-stop is still required
+                    for real safety.
+                </p>
+
+            </div>
+
+        </aside>
+
+    </main>
+</div>
+
+<script>
+"use strict";
+
+// ---------------- KEY CONFIGURATION ----------------
+
+const DRIVE_KEYS = new Set(["w", "a", "s", "d"]);
+const AUX_KEYS = new Set(["q", "z"]);
+
+const MOTOR_NAMES = ["m1", "m2", "m3", "m4"];
+
+const KEY_ELEMENTS = {
+    w: document.getElementById("keyW"),
+    a: document.getElementById("keyA"),
+    s: document.getElementById("keyS"),
+    d: document.getElementById("keyD")
+};
+
+const pressedKeys = new Set();
+const pressedAuxKeys = new Set();
+
+let maxSpeed = 45;
+
+let requestBusy = false;
+let stopSent = true;
+
+let estopLatched = false;
+let estopRequestSent = false;
+
+let lastDisplayedSpeeds = [0, 0, 0, 0];
+
+let cameraRetryTimer = null;
+
+
+// ---------------- CONTROL MESSAGE ----------------
+
+function setControlMessage(
+    title,
+    detail,
+    state = "neutral"
+) {
+
+    const box = document.getElementById("controlState");
+
+    box.innerHTML = `<strong>${title}</strong><br>${detail}`;
+
+    box.style.borderColor =
+        state === "bad" ? "rgba(255,100,124,.45)" :
+        state === "good" ? "rgba(69,212,154,.35)" :
+        "rgba(148,163,184,.16)";
+}
+
+
+// ---------------- KEY VISUALS ----------------
+
+function updateKeyVisuals() {
+
+    for (const key of DRIVE_KEYS) {
+
+        KEY_ELEMENTS[key].classList.toggle(
+            "active",
+            pressedKeys.has(key)
+        );
+    }
+}
+
+
+// ---------------- MOTOR DISPLAY ----------------
+
+function updateMotorDisplay(speeds) {
+
+    lastDisplayedSpeeds = speeds.slice();
+
+    speeds.forEach((speed, index) => {
+
+        const value = Math.round(speed);
+        const abs = Math.abs(value);
+
+        document.getElementById(
+            MOTOR_NAMES[index]
+        ).textContent =
+            `${value > 0 ? "+" : ""}${value}%`;
+
+        document.getElementById(
+            `bar${index + 1}`
+        ).style.width = `${abs}%`;
+
+        document.getElementById(
+            `dir${index + 1}`
+        ).textContent =
+            value > 0 ? "Forward" :
+            value < 0 ? "Reverse" :
+            "Stopped";
+    });
+}
+
+
+// ---------------- WASD MIXING ----------------
+
+function keyboardSpeeds() {
+
+    const forward =
+        (pressedKeys.has("a") ? 1 : 0) -
+        (pressedKeys.has("d") ? 1 : 0);
+
+    const turn =
+        (pressedKeys.has("s") ? 1 : 0) -
+        (pressedKeys.has("w") ? 1 : 0);
+
+    let left = forward + turn;
+    let right = forward - turn;
+
+    const scale = Math.max(
+        1,
+        Math.abs(left),
+        Math.abs(right)
+    );
+
+    left = Math.round(
+        (left / scale) * maxSpeed
+    );
+
+    right = Math.round(
+        (right / scale) * maxSpeed
+    );
+
+    // M1 left front
+    // M2 right front
+    // M3 left rear
+    // M4 right rear
+
+    return [left, right, left, right];
+}
+
+
+function hasDriveInput() {
+
+    return [...pressedKeys].some(
+        key => DRIVE_KEYS.has(key)
+    );
+}
+
+
+// ---------------- HTTP REQUEST ----------------
+
+async function postJSON(url, body = undefined) {
+
+    const options = {
+        method: "POST",
+        cache: "no-store"
+    };
+
+    if (body !== undefined) {
+
+        options.headers = {
+            "Content-Type": "application/json"
+        };
+
+        options.body = JSON.stringify(body);
+    }
+
+    const response = await fetch(url, options);
+
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok || data.success === false) {
+
+        throw new Error(
+            data.error || `HTTP ${response.status}`
+        );
+    }
+
+    return data;
+}
+
+
+// ---------------- AUXILIARY MOTOR CONTROL ----------------
+
+async function triggerAuxiliaryMotor(key) {
+
+    const endpoint = key === "q"
+        ? "/aux/conveyor"
+        : "/aux/motor6";
+
+    const motorName = key === "q"
+        ? "Conveyor"
+        : "Motor 6";
+
+    try {
+
+        await postJSON(endpoint);
+
+        setControlMessage(
+            `${motorName.toUpperCase()} ACTIVATED`,
+
+            key === "q"
+                ? "Conveyor running for 10 seconds."
+                : "Motor 6 running for 2 seconds at 25%.",
+
+            "good"
+        );
+
+    } catch (error) {
+
+        console.error(
+            `${motorName} request failed:`,
+            error
+        );
+
+        setControlMessage(
+            `${motorName.toUpperCase()} ERROR`,
+            error.message,
+            "bad"
+        );
+    }
+}
+
+
+// ---------------- DRIVE CONTROL PUMP ----------------
+
+// One serialized command pump.
+// Slow requests are not allowed to pile up.
+
+async function controlTick() {
+
+    if (requestBusy) return;
+
+    let action = "idle";
+
+    let speeds = [0, 0, 0, 0];
+
+    if (estopLatched) {
+
+        if (estopRequestSent) return;
+
+        action = "estop";
+
+    } else if (hasDriveInput()) {
+
+        speeds = keyboardSpeeds();
+
+        action = "drive";
+
+    } else {
+
+        if (stopSent) return;
+
+        action = "stop";
+    }
+
+    requestBusy = true;
+
+    try {
+
+        if (action === "estop") {
+
+            await postJSON("/estop");
+
+            estopRequestSent = true;
+            stopSent = true;
+
+            updateMotorDisplay([0, 0, 0, 0]);
+
+            setControlMessage(
+                "EMERGENCY STOP ACTIVE",
+                "Reset the latch before driving.",
+                "bad"
+            );
+
+        } else if (action === "drive") {
+
+            await postJSON(
+                "/command",
+                { speeds }
+            );
+
+            stopSent = false;
+
+            updateMotorDisplay(speeds);
+
+            setControlMessage(
+                "DRIVE ENABLED",
+                "WASD input is active. Release the keys to stop.",
+                "good"
+            );
+
+        } else if (action === "stop") {
+
+            await postJSON("/stop");
+
+            stopSent = true;
+
+            updateMotorDisplay([0, 0, 0, 0]);
+
+            setControlMessage(
+                "STANDBY",
+                "No drive key is held. Motors are stopped."
+            );
+        }
+
+    } catch (error) {
+
+        console.error(
+            "Control request failed:",
+            error
+        );
+
+        setControlMessage(
+            "COMMUNICATION ERROR",
+            error.message,
+            "bad"
+        );
+
+        stopSent = false;
+
+        if (action === "drive") {
+            pressedKeys.clear();
+        }
+
+        updateKeyVisuals();
+
+    } finally {
+
+        requestBusy = false;
+    }
+}
+
+
+// ---------------- RELEASE ALL DRIVE KEYS ----------------
+
+function releaseAllKeys() {
+
+    pressedKeys.clear();
+
+    updateKeyVisuals();
+
+    controlTick();
+}
+
+
+// ---------------- KEYBOARD EVENTS ----------------
+
+document.addEventListener("keydown", event => {
+
+    const key = event.key.toLowerCase();
+
+    // Do not hijack typing in input fields.
+    if (
+        event.target instanceof HTMLInputElement ||
+        event.target instanceof HTMLTextAreaElement
+    ) {
+        return;
+    }
+
+    // Auxiliary motor keys
+    if (AUX_KEYS.has(key)) {
+
+        event.preventDefault();
+
+        // Prevent key-repeat from triggering multiple operations.
+        if (
+            event.repeat ||
+            pressedAuxKeys.has(key)
+        ) {
+            return;
+        }
+
+        pressedAuxKeys.add(key);
+
+        triggerAuxiliaryMotor(key);
+
+        return;
+    }
+
+    // Existing WASD controls
+    if (!DRIVE_KEYS.has(key)) return;
+
+    event.preventDefault();
+
+    if (estopLatched) return;
+
+    pressedKeys.add(key);
+
+    updateKeyVisuals();
+
+    controlTick();
+});
+
+
+document.addEventListener("keyup", event => {
+
+    const key = event.key.toLowerCase();
+
+    // Release auxiliary key state.
+    if (AUX_KEYS.has(key)) {
+
+        pressedAuxKeys.delete(key);
+
+        event.preventDefault();
+
+        return;
+    }
+
+    // Existing WASD controls
+    if (!DRIVE_KEYS.has(key)) return;
+
+    event.preventDefault();
+
+    pressedKeys.delete(key);
+
+    updateKeyVisuals();
+
+    controlTick();
+});
+
+
+// ---------------- WINDOW EVENTS ----------------
+
+window.addEventListener(
+    "blur",
+    releaseAllKeys
+);
+
+document.addEventListener(
+    "visibilitychange",
+    () => {
+
+        if (document.hidden) {
+            releaseAllKeys();
+        }
+    }
+);
+
+
+// ---------------- SPEED CONTROL ----------------
+
+document.getElementById("speed").addEventListener(
+    "input",
+    event => {
+
+        maxSpeed = Number(event.target.value);
+
+        document.getElementById(
+            "speedValue"
+        ).textContent = `${maxSpeed}%`;
+
+        if (hasDriveInput()) {
+            controlTick();
+        }
+    }
+);
+
+
+// ---------------- EMERGENCY STOP ----------------
+
+document.getElementById("estopButton").addEventListener(
+    "click",
+    () => {
+
+        estopLatched = true;
+
+        estopRequestSent = false;
+
+        releaseAllKeys();
+
+        setControlMessage(
+            "EMERGENCY STOP",
+            "Sending latched stop to ESP32…",
+            "bad"
+        );
+
+        controlTick();
+    }
+);
+
+
+// ---------------- RESET E-STOP ----------------
+
+document.getElementById("resetButton").addEventListener(
+    "click",
+    async () => {
+
+        if (!estopLatched) {
+
+            setControlMessage(
+                "NOT LATCHED",
+                "Emergency stop is not currently active."
+            );
+
+            return;
+        }
+
+        try {
+
+            await postJSON("/reset-estop");
+
+            estopLatched = false;
+            estopRequestSent = false;
+            stopSent = true;
+
+            updateMotorDisplay([0, 0, 0, 0]);
+
+            setControlMessage(
+                "E-STOP RESET",
+                "Robot is in standby. Press a drive key to move."
+            );
+
+        } catch (error) {
+
+            setControlMessage(
+                "RESET FAILED",
+                error.message,
+                "bad"
+            );
+        }
+    }
+);
+
+
+// ---------------- DRIVE HEARTBEAT ----------------
+
+// Refresh the ESP32 watchdog while a drive key is held.
+
+setInterval(
+    controlTick,
+    80
+);
+
+
+// ---------------- STATUS DISPLAY ----------------
+
+function setStatus(id, text, state) {
+
+    const element = document.getElementById(id);
+
+    element.className = `status-value ${state}`;
+
+    element.querySelector(
+        "span:last-child"
+    ).textContent = text;
+}
+
+
+async function updateStatus() {
+
+    try {
+
+        const response = await fetch(
+            "/status",
+            { cache: "no-store" }
+        );
+
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+        }
+
+        const data = await response.json();
+
+        setStatus(
+            "espState",
+
+            data.serial_connected
+                ? "Connected"
+                : "Disconnected",
+
+            data.serial_connected
+                ? "good"
+                : "bad"
+        );
+
+        const cameraOK = Boolean(
+            data.camera_available ?? data.camera_ok
+        );
+
+        setStatus(
+            "camState",
+
+            cameraOK
+                ? "Streaming"
+                : "Unavailable",
+
+            cameraOK
+                ? "good"
+                : "bad"
+        );
+
+        if (!cameraOK && data.camera_error) {
+
+            document.getElementById(
+                "cameraNote"
+            ).textContent =
+                `Camera error: ${data.camera_error}`;
+
+        } else if (cameraOK) {
+
+            document.getElementById(
+                "cameraNote"
+            ).textContent =
+                "RealSense camera connected.";
+        }
+
+        if (
+            Array.isArray(data.motor_speeds) &&
+            !hasDriveInput() &&
+            !estopLatched
+        ) {
+            updateMotorDisplay(data.motor_speeds);
+        }
+
+    } catch (error) {
+
+        setStatus(
+            "espState",
+            "Server offline",
+            "bad"
+        );
+
+        document.getElementById(
+            "cameraNote"
+        ).textContent =
+            `Cannot reach robot server: ${error.message}`;
+    }
+}
+
+
+// ---------------- CAMERA RECONNECT ----------------
+
+function retryCamera() {
+
+    const image = document.getElementById("camera");
+
+    document.getElementById(
+        "videoBadge"
+    ).textContent = "RECONNECTING";
+
+    document.getElementById(
+        "cameraNote"
+    ).textContent =
+        "Camera stream interrupted. Retrying…";
+
+    if (cameraRetryTimer) {
+        clearTimeout(cameraRetryTimer);
+    }
+
+    cameraRetryTimer = setTimeout(
+        () => {
+
+            image.src = `/video?retry=${Date.now()}`;
+
+        },
+        1800
+    );
+}
+
+
+document.getElementById("camera").addEventListener(
+    "load",
+    () => {
+
+        document.getElementById(
+            "videoBadge"
+        ).textContent = "LIVE";
+
+        document.getElementById(
+            "cameraNote"
+        ).textContent =
+            "Live RealSense D435 feed.";
+    }
+);
+
+
+document.getElementById("camera").addEventListener(
+    "error",
+    retryCamera
+);
+
+
+// ---------------- PAGE SHUTDOWN ----------------
+
+window.addEventListener(
+    "beforeunload",
+    () => {
+
+        // Best-effort drive stop if the page is closed.
+        navigator.sendBeacon(
+            "/stop",
+            new Blob([], { type: "text/plain" })
+        );
+    }
+);
+
+
+// ---------------- START STATUS UPDATES ----------------
+
+setInterval(
+    updateStatus,
+    1000
+);
+
+updateStatus();
+
+updateKeyVisuals();
+
+</script>
+
+</body>
+</html>
