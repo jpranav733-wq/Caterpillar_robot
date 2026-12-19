@@ -81,7 +81,6 @@ def initialize_serial():
             write_timeout=SERIAL_WRITE_TIMEOUT
         )
 
-        # USB serial may reset ESP32.
         time.sleep(2)
 
         esp32.reset_input_buffer()
@@ -197,7 +196,9 @@ def validate_speeds(raw_speeds):
             raise ValueError("Invalid motor speed")
 
         if value < -100 or value > 100:
-            raise ValueError("Motor speed must be between -100 and 100")
+            raise ValueError(
+                "Motor speed must be between -100 and 100"
+            )
 
         result.append(round(value))
 
@@ -206,11 +207,17 @@ def validate_speeds(raw_speeds):
 
 def validate_sequence(raw_seq):
 
+    # NEW: Missing sequence numbers are allowed.
+    # They will be generated inside command_lock.
+
+    if raw_seq is None:
+        return None
+
     if isinstance(raw_seq, bool):
         raise ValueError("Invalid command sequence")
 
     if not isinstance(raw_seq, int) or raw_seq < 0:
-        raise ValueError("Command sequence required")
+        raise ValueError("Invalid command sequence")
 
     return raw_seq
 
@@ -228,6 +235,10 @@ def send_motors(raw_speeds, raw_seq):
     seq = validate_sequence(raw_seq)
 
     with command_lock:
+
+        # NEW: Generate a sequence if the browser did not send one.
+        if seq is None:
+            seq = last_client_seq + 1
 
         if seq <= last_client_seq:
             raise RuntimeError("stale_command")
@@ -260,10 +271,13 @@ def stop_motors(raw_seq):
 
     with command_lock:
 
+        # NEW: Generate a sequence if missing.
+        if seq is None:
+            seq = last_client_seq + 1
+
         if seq <= last_client_seq:
             raise RuntimeError("stale_command")
 
-        # Normal ramped stop.
         write_serial("M,0,0,0,0\n")
 
         last_client_seq = seq
@@ -285,6 +299,10 @@ def latch_estop(raw_seq):
     seq = validate_sequence(raw_seq)
 
     with command_lock:
+
+        # NEW: Generate a sequence if missing.
+        if seq is None:
+            seq = last_client_seq + 1
 
         if seq <= last_client_seq:
             raise RuntimeError("stale_command")
@@ -310,6 +328,10 @@ def reset_estop(raw_seq):
     seq = validate_sequence(raw_seq)
 
     with command_lock:
+
+        # NEW: Generate a sequence if missing.
+        if seq is None:
+            seq = last_client_seq + 1
 
         if seq <= last_client_seq:
             raise RuntimeError("stale_command")
@@ -552,18 +574,27 @@ def command():
         data = request.get_json(silent=True)
 
         if not isinstance(data, dict):
-            return jsonify(success=False, error="Invalid JSON"), 400
+            return jsonify(
+                success=False,
+                error="Invalid JSON"
+            ), 400
 
         speeds = send_motors(
             data.get("speeds"),
             data.get("seq")
         )
 
-        return jsonify(success=True, speeds=speeds)
+        return jsonify(
+            success=True,
+            speeds=speeds
+        )
 
     except ValueError as exc:
 
-        return jsonify(success=False, error=str(exc)), 400
+        return jsonify(
+            success=False,
+            error=str(exc)
+        ), 400
 
     except Exception as exc:
 
@@ -586,7 +617,10 @@ def stop():
 
     except ValueError as exc:
 
-        return jsonify(success=False, error=str(exc)), 400
+        return jsonify(
+            success=False,
+            error=str(exc)
+        ), 400
 
     except Exception as exc:
 
@@ -602,11 +636,17 @@ def estop():
 
         latch_estop(data.get("seq"))
 
-        return jsonify(success=True, message="E-stop latched")
+        return jsonify(
+            success=True,
+            message="E-stop latched"
+        )
 
     except ValueError as exc:
 
-        return jsonify(success=False, error=str(exc)), 400
+        return jsonify(
+            success=False,
+            error=str(exc)
+        ), 400
 
     except Exception as exc:
 
@@ -629,7 +669,10 @@ def reset_estop_route():
 
     except ValueError as exc:
 
-        return jsonify(success=False, error=str(exc)), 400
+        return jsonify(
+            success=False,
+            error=str(exc)
+        ), 400
 
     except Exception as exc:
 
